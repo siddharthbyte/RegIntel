@@ -25,3 +25,19 @@ data/processed/
 # OS files
 .DS_Store
 Thumbs.db
+
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Environment variables
+.env
+
+# Raw downloaded documents
+data/raw/
+
+# Temporary files
+*.tmp
