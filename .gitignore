@@ -27,17 +27,9 @@ data/processed/
 Thumbs.db
 
 
-# Python
+# Parsed data
+data/processed/
+
+# Python cache
 __pycache__/
-*.py[cod]
-.venv/
-venv/
-
-# Environment variables
-.env
-
-# Raw downloaded documents
-data/raw/
-
-# Temporary files
-*.tmp
+*.pyc
