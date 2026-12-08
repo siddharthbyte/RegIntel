@@ -1,7 +1,7 @@
 from regintel.retrival.query_encoder import encode_query
 from regintel.retrival.dense import dense_retrieval
 from regintel.generation.llm import generate_answer
-from regintel.database.connection import engine as local_engine
+
 
 def format_context(retrieved_chunks: list[dict]) -> str:
     """
@@ -32,10 +32,12 @@ def format_context(retrieved_chunks: list[dict]) -> str:
 
 
 
-def run_rag_pipeline(question: str, top_k: int = 5, db_engine=None) -> dict:
 
-    if db_engine is None:
-        db_engine = local_engine
+def run_rag_pipeline(
+    question: str,
+    top_k: int = 5,
+    db_engine=None
+) -> dict:
 
     query_embedding = encode_query(question)
 
