@@ -1,13 +1,12 @@
-
 from sqlalchemy import text
-from regintel.database.connection import engine as local_engine
 
 
 def dense_retrieval(query_embedding, top_k=5, db_engine=None):
 
-    # Use local database by default
+    # Import the local database only when no engine is provided.
     if db_engine is None:
-        db_engine = local_engine
+        from regintel.database.connection import engine
+        db_engine = engine
 
     query = text("""
         SELECT
@@ -41,4 +40,3 @@ def dense_retrieval(query_embedding, top_k=5, db_engine=None):
         ]
 
     return retrieved_chunks
-
