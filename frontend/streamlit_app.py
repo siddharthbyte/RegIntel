@@ -2,7 +2,21 @@
 import streamlit as st
 import sys
 from pathlib import Path
+
+# Resolve the project root and src directory
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+SRC_PATH = PROJECT_ROOT / "src"
+
+# Add src to Python's import path BEFORE importing regintel
+if str(SRC_PATH) not in sys.path:
+    sys.path.insert(0, str(SRC_PATH))
+
 from regintel.database.supabase_connection import supabase_engine
+from regintel.services.rag_pipeline import run_rag_pipeline
+
+
+
+
 
 # Add the src directory to Python's import path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
