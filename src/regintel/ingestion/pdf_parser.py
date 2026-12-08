@@ -15,7 +15,7 @@ from typing import Any
 import fitz  # PyMuPDF
 
 
-PARSER_VERSION = "0.1.0"
+PARSER_VERSION = "0.2.0"
 
 # A page with no extractable text is flagged for OCR. The threshold is a review
 # heuristic, not proof that a page is scanned.
@@ -162,7 +162,9 @@ def _group_bottom_blocks(
     return groups
 
 
-def detect_footer_groups(
+
+
+''' def detect_footer_groups(
     blocks: list[dict[str, Any]], page_height: float
 ) -> list[dict[str, Any]]:
     """Return conservative footer candidates; does not remove any text."""
@@ -194,18 +196,115 @@ def detect_footer_groups(
             detected.append(
                 {
                     "block_indices": [item["block_index"] for item in group],
+                    "block_texts": [item["text"] for item in group],
                     "text": combined,
                     "score": int(score),
                     "signals": {
-                        "hindi": has_hindi,
-                        "contact": has_contact,
-                        "department": has_department,
-                        "address": has_address,
-                        "institutional_extra": has_extra,
-                    },
+                            "hindi": has_hindi,
+                            "contact": has_contact,
+                            "department": has_department,
+                            "address": has_address,
+                            "institutional_extra": has_extra,
+                            },
                 }
             )
+    return detected  '''
+
+
+
+def detect_footer_groups(
+    blocks: list[dict[str, Any]], page_height: float
+) -> list[dict[str, Any]]:
+    """Identify footer blocks without removing nearby body/table content."""
+
+    detected: list[dict[str, Any]] = []
+
+    for group in _group_bottom_blocks(blocks, page_height):
+
+        combined = " ".join(item["text"] for item in group)
+
+        # First, check whether the overall group resembles a footer.
+        has_hindi = bool(DEVANAGARI_RE.search(combined))
+        has_contact = bool(CONTACT_RE.search(combined)) or bool(
+            EMAIL_RE.search(combined)
+        )
+        has_department = bool(DEPARTMENT_RE.search(combined))
+        has_address = bool(ADDRESS_RE.search(combined))
+
+        group_is_footer_candidate = has_hindi and (
+            has_contact or (has_department and has_address)
+        )
+
+        if not group_is_footer_candidate:
+            continue
+
+        # Now identify individual footer blocks within that group.
+        footer_blocks = []
+
+        for block in group:
+            block_text = block["text"]
+
+            block_hindi = bool(DEVANAGARI_RE.search(block_text))
+            block_contact = bool(CONTACT_RE.search(block_text)) or bool(
+                EMAIL_RE.search(block_text)
+            )
+            block_department = bool(DEPARTMENT_RE.search(block_text))
+            block_address = bool(ADDRESS_RE.search(block_text))
+            block_extra = bool(FOOTER_EXTRA_RE.search(block_text))
+
+            is_footer_block = (
+                (block_hindi and (
+                    block_contact or block_address or block_extra
+                ))
+                or (block_department and block_address)
+            )
+
+            if is_footer_block:
+                footer_blocks.append(block)
+
+        if not footer_blocks:
+            continue
+
+        detected.append({
+            "block_indices": [
+                item["block_index"] for item in footer_blocks
+            ],
+            "block_texts": [
+                item["text"] for item in footer_blocks
+            ],
+            "text": " ".join(
+                item["text"] for item in footer_blocks
+            ),
+            "score": 1,
+            "signals": {
+                "hindi": has_hindi,
+                "contact": has_contact,
+                "department": has_department,
+                "address": has_address,
+            },
+        })
+
     return detected
+
+
+
+def _trim_first_page_before_rbi_identifier(
+    text: str,
+) -> tuple[str, str | None]:
+    """
+    Remove everything before the first RBI identifier.
+    If no RBI identifier is found, preserve the original text.
+    """
+    match = RBI_IDENTIFIER_RE.search(text)
+
+    if not match:
+        return text, None
+
+    removed_prefix = text[:match.start()]
+    cleaned_text = text[match.start():]
+
+    return cleaned_text, removed_prefix if removed_prefix.strip() else None
+
 
 
 def _extract_primary_metadata(
@@ -286,6 +385,141 @@ def _extract_primary_metadata(
         "metadata_conflicts": [],
     }
 
+"""
+def _remove_footer_blocks(
+    text: str,
+    footer_groups: list[dict[str, Any]],
+) -> tuple[str, list[str], list[str]]:
+    
+    Remove detected footer blocks from page text.
+
+    Returns:
+        cleaned_text
+        removed_footer_text
+        unmatched_footer_text
+    
+    cleaned_text = text
+    removed_footer_text: list[str] = []
+    unmatched_footer_text: list[str] = []
+
+    for group in footer_groups:
+        for block_text in group.get("block_texts", []):
+
+            if not block_text.strip():
+                continue
+
+            # Match the block while allowing different whitespace
+            # and line-break arrangements.
+            tokens = re.split(r"\s+", block_text.strip())
+            pattern = r"\s+".join(
+                re.escape(token) for token in tokens
+            )
+
+            matches = list(re.finditer(pattern, cleaned_text))
+
+            if not matches:
+                unmatched_footer_text.append(block_text)
+                continue
+
+            # Remove the last matching occurrence to reduce
+            # the chance of removing an earlier body-text mention.
+            match = matches[-1]
+
+            cleaned_text = (
+                cleaned_text[:match.start()]
+                + cleaned_text[match.end():]
+            )
+
+            removed_footer_text.append(block_text)
+
+    cleaned_text = _normalize_whitespace(cleaned_text)
+
+    return cleaned_text, removed_footer_text, unmatched_footer_text
+
+
+"""
+
+def build_cleaned_text_from_blocks(
+    blocks: list[dict[str, Any]],
+    footer_groups: list[dict[str, Any]],
+) -> tuple[str, list[str]]:
+
+    # Collect the indices of blocks identified as footer content.
+    footer_indices = {
+        index
+        for group in footer_groups
+        for index in group["block_indices"]
+    }
+
+    removed_footer_text = []
+    remaining_blocks = []
+
+    for block in blocks:
+
+        if block["block_index"] in footer_indices:
+            removed_footer_text.append(block["text"])
+        else:
+            remaining_blocks.append(block["text"])
+
+    # Reconstruct the page using only the remaining blocks.
+    cleaned_text = "\n".join(remaining_blocks)
+
+    cleaned_text = _normalize_whitespace(cleaned_text)
+
+    return cleaned_text, removed_footer_text
+
+def _remove_footer_blocks(
+    text: str,
+    footer_groups: list[dict[str, Any]],
+) -> tuple[str, list[str], list[str]]:
+
+    removed_footer_text: list[str] = []
+    unmatched_footer_text: list[str] = []
+
+    for group in footer_groups:
+
+        for block_text in group.get("block_texts", []):
+
+            if not block_text.strip():
+                continue
+
+            # Normalize whitespace for comparison.
+            normalized_block = re.sub(
+                r"\s+", " ", block_text
+            ).strip()
+
+            normalized_text = re.sub(
+                r"\s+", " ", text
+            )
+
+            # Escape extracted text before building regex.
+            tokens = normalized_block.split()
+
+            pattern = r"\s+".join(
+                re.escape(token) for token in tokens
+            )
+
+            matches = list(
+                re.finditer(pattern, text, re.IGNORECASE)
+            )
+
+            if matches:
+                match = matches[-1]
+
+                text = (
+                    text[:match.start()]
+                    + text[match.end():]
+                )
+
+                removed_footer_text.append(block_text)
+
+            else:
+                unmatched_footer_text.append(block_text)
+
+    text = _normalize_whitespace(text)
+
+    return text, removed_footer_text, unmatched_footer_text
+
 
 def _extract_body_references(pages: list[dict[str, Any]], metadata: dict[str, Any]) -> list[dict[str, Any]]:
     primary_rbi = {
@@ -351,15 +585,50 @@ def parse_pdf(
         total_pages = len(document)
         for page_index, page in enumerate(document):
             page_number = page_index + 1
+            
+            
             raw_text = page.get_text("text", sort=True)
-            cleaned_text = _normalize_whitespace(raw_text)
-            blocks = _extract_page_blocks(page)
-            footer_groups = detect_footer_groups(blocks, float(page.rect.height))
 
-            # MVP safety policy: preserve text until footer detection has been
-            # validated against a wider sample. Candidate text is only logged.
-            removed_footer_text: list[str] = []
+            blocks = _extract_page_blocks(page)
+
+            footer_groups = detect_footer_groups(
+                blocks,
+                float(page.rect.height)
+            )   
+
+            cleaned_text, removed_footer_text = (
+                build_cleaned_text_from_blocks(
+                     blocks,
+                    footer_groups
+    )
+)
+
+
+# -----------------------------------------
+# STEP 1: Remove first-page prefix
+# -----------------------------------------
+
+            removed_prefix_text = None
+
+            if page_number == 1:
+                cleaned_text, removed_prefix_text = (
+                _trim_first_page_before_rbi_identifier(
+                cleaned_text
+                )
+            )
+
+# -----------------------------------------
+# STEP 2: Remove detected footer blocks
+# -----------------------------------------
+
+            unmatched_footer_text = []
+
             footer_detected = bool(footer_groups)
+
+# OCR assessment uses original extracted text,
+# not the cleaned text.
+            char_count = len(raw_text)
+
 
             char_count = len(cleaned_text)
             ocr_required = char_count < MIN_EXTRACTED_CHARACTERS_FOR_OCR_REVIEW
@@ -367,11 +636,26 @@ def parse_pdf(
                 ocr_pages.append(page_number)
                 pages_flagged_for_review.append(page_number)
 
+            
             page_warnings: list[str] = []
-            if footer_detected:
-                page_warnings.append("Possible footer detected; text preserved pending validation.")
+
+            if footer_detected and unmatched_footer_text:
+                page_warnings.append(
+                    "Some detected footer blocks could not be matched "
+                    "in extracted page text."
+                )
+
+            if page_number == 1 and not RBI_IDENTIFIER_RE.search(raw_text):
+                page_warnings.append(
+                    "RBI identifier not found on first page; "
+                    "preliminary text was preserved."
+    )
+
             if ocr_required:
-                page_warnings.append("Very little extractable text; review for OCR requirement.")
+                page_warnings.append(
+                    "Very little extractable text; review for OCR requirement."
+    )
+
 
             pages_output.append(
                 {
@@ -385,6 +669,9 @@ def parse_pdf(
                     "footer_detected": footer_detected,
                     "footer_candidates": footer_groups,
                     "removed_footer_text": removed_footer_text,
+                    "removed_prefix_text": removed_prefix_text or "",
+
+                    "footer_removal_failures": unmatched_footer_text,
                     "warnings": page_warnings,
                 }
             )

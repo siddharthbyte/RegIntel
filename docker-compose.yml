@@ -1,0 +1,19 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: regintel-db
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: regintel
+      POSTGRES_USER: regintel_user
+      POSTGRES_PASSWORD: regintel_dev_password
+
+    ports:
+      - "5432:5432"
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:

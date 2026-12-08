@@ -33,3 +33,29 @@ data/processed/
 # Python cache
 __pycache__/
 *.pyc
+
+#dotenv
+.env
+
+
+
+# Environment
+.env
+.env.*
+!.env.example
+.venv/
+
+# Python generated files
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Generated data
+data/analysis/
+data/*.pkl
+
+# Local environment
+.vscode/

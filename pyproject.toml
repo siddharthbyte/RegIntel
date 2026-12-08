@@ -1,0 +1,19 @@
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "regintel"
+version = "0.1.0"
+description = "RAG copilot for RBI and SEBI regulations"
+requires-python = ">=3.10"
+dependencies = [
+    "PyMuPDF",
+]
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
