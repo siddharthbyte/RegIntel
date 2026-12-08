@@ -1,6 +1,7 @@
 from regintel.retrival.query_encoder import encode_query
 from regintel.retrival.dense import dense_retrieval
 from regintel.generation.llm import generate_answer
+from regintel.database.connection import engine as local_engine
 
 def format_context(retrieved_chunks: list[dict]) -> str:
     """
@@ -31,28 +32,21 @@ def format_context(retrieved_chunks: list[dict]) -> str:
 
 
 
-def run_rag_pipeline(question: str, top_k: int = 5) -> dict:
-    """
-    Execute the complete RAG pipeline:
-    1. Encode the question
-    2. Retrieve relevant regulatory chunks
-    3. Format retrieved context
-    4. Generate an answer using the LLM
-    """
+def run_rag_pipeline(question: str, top_k: int = 5, db_engine=None) -> dict:
 
-    # Step 1: Convert question into embedding
+    if db_engine is None:
+        db_engine = local_engine
+
     query_embedding = encode_query(question)
 
-    # Step 2: Retrieve relevant chunks
     retrieved_chunks = dense_retrieval(
         query_embedding=query_embedding,
-        top_k=top_k
+        top_k=top_k,
+        db_engine=db_engine
     )
 
-    # Step 3: Format retrieved chunks
     context = format_context(retrieved_chunks)
 
-    # Step 4: Generate answer
     answer = generate_answer(
         question=question,
         context=context
@@ -63,4 +57,3 @@ def run_rag_pipeline(question: str, top_k: int = 5) -> dict:
         "answer": answer,
         "sources": retrieved_chunks
     }
-

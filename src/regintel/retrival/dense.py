@@ -1,13 +1,13 @@
 
 from sqlalchemy import text
-from regintel.database.connection import engine
+from regintel.database.connection import engine as local_engine
 
 
-def dense_retrieval(query_embedding, top_k=5):
-    """
-    Retrieve the most relevant regulatory chunks
-    using cosine similarity.
-    """
+def dense_retrieval(query_embedding, top_k=5, db_engine=None):
+
+    # Use local database by default
+    if db_engine is None:
+        db_engine = local_engine
 
     query = text("""
         SELECT
@@ -21,18 +21,13 @@ def dense_retrieval(query_embedding, top_k=5):
             chunk_text,
             embedding <=> CAST(:query_embedding AS vector)
                 AS cosine_distance
-
         FROM regulatory_chunks
-
         WHERE embedding IS NOT NULL
-
         ORDER BY embedding <=> CAST(:query_embedding AS vector)
-
         LIMIT :top_k
     """)
 
-    with engine.connect() as connection:
-
+    with db_engine.connect() as connection:
         results = connection.execute(
             query,
             {
@@ -42,8 +37,8 @@ def dense_retrieval(query_embedding, top_k=5):
         )
 
         retrieved_chunks = [
-            dict(row)
-            for row in results.mappings().all()
+            dict(row) for row in results.mappings().all()
         ]
 
     return retrieved_chunks
+
